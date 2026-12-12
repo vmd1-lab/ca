@@ -1,0 +1,103 @@
+# The Secret starts empty; ca-vault generates the KEK and tokens into it once. BACK IT UP: without it the volume is
+# unreadable. Never delete it while the PVC holds data.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ca-vault-keys
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ca-vault
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ca-vault-keys
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [ca-vault-keys]
+    verbs: [get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ca-vault-keys
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ca-vault-keys
+subjects:
+  - kind: ServiceAccount
+    name: ca-vault
+    namespace: pki
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ca-vault-data
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn-single-replica
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ca-vault
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app.kubernetes.io/name: ca-vault}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: ca-vault}
+    spec:
+      serviceAccountName: ca-vault
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: ca-vault
+          image: vmd1-ca
+          args: [vault, --data=/data, --health-listen=:8090]
+          ports:
+            - {name: api, containerPort: 8080}
+            - {name: health, containerPort: 8090}
+          readinessProbe: {httpGet: {path: /healthz, port: health}}
+          livenessProbe: {httpGet: {path: /healthz, port: health}}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 500m, memory: 128Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: ca-vault-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ca-vault
+spec:
+  selector: {app.kubernetes.io/name: ca-vault}
+  ports:
+    - {name: api, port: 8080, targetPort: api}
+---
+# HTTPS on the tailnet: https://ca-vault.<tailnet>.ts.net, what `vmd1 ca init --vault` is given.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ca-vault
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: ca-vault
+      port: {number: 8080}
+  tls:
+    - hosts: [ca-vault]

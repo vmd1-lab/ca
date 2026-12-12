@@ -1,0 +1,71 @@
+# Default deny, then only the paths the CA needs. 10.42.0.0/16 is the pod network: Traefik is hostNetwork and kubelet
+# probes come from node addresses inside it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ca-vault
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: ca-vault}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app.kubernetes.io/name: step-ca}}
+        - podSelector: {matchLabels: {app.kubernetes.io/name: ocsp}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tailscale}}
+      ports: [{protocol: TCP, port: 8080}]
+    - from: [{ipBlock: {cidr: 10.42.0.0/16}}]
+      ports: [{protocol: TCP, port: 8090}]
+  egress: # the Kubernetes API, for its one Secret
+    - ports: [{protocol: TCP, port: 443}, {protocol: TCP, port: 6443}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: step-ca
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: step-ca}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: cert-manager}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tailscale}}
+      ports: [{protocol: TCP, port: 9000}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: ca-vault}}}]
+      ports: [{protocol: TCP, port: 8080}]
+    - ports: [{protocol: TCP, port: 80}, {protocol: TCP, port: 443}] # ACME http-01 validation
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ocsp
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: ocsp}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ipBlock: {cidr: 10.42.0.0/16}}]
+      ports: [{protocol: TCP, port: 8081}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: ca-vault}}}]
+      ports: [{protocol: TCP, port: 8080}]

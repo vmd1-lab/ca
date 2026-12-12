@@ -1,0 +1,97 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: step-ca-db
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn-single-replica
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: step-ca
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app.kubernetes.io/name: step-ca}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: step-ca}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+      initContainers:
+        # Writes the CA keys into RAM; it waits until `vmd1 ca init` has uploaded them.
+        - name: fetch-keys
+          image: vmd1-ca
+          args: [fetch, --out=/run/ca, --db=/var/lib/step/db]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: run, mountPath: /run/ca}
+            - {name: token, mountPath: /keys, readOnly: true}
+      containers:
+        - name: step-ca
+          image: smallstep/step-ca:0.30.2
+          command: [step-ca, /run/ca/ca.json]
+          args:
+            - --password-file=/run/ca/password
+            - --ssh-host-password-file=/run/ca/password
+            - --ssh-user-password-file=/run/ca/password
+          env:
+            - {name: STEPPATH, value: /tmp/step}
+          ports:
+            - {name: https, containerPort: 9000}
+          readinessProbe:
+            exec: {command: [step, ca, health, "--ca-url=https://localhost:9000", --root=/run/ca/root.crt]}
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 10m, memory: 64Mi}
+            limits: {cpu: "1", memory: 256Mi}
+          # The image's binary carries the NET_BIND_SERVICE file capability; without it in the bounding set exec fails.
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL], add: [NET_BIND_SERVICE]}}
+          volumeMounts:
+            - {name: run, mountPath: /run/ca, readOnly: true}
+            - {name: db, mountPath: /var/lib/step}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: run
+          emptyDir: {medium: Memory, sizeLimit: 4Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}
+        - name: db
+          persistentVolumeClaim: {claimName: step-ca-db}
+        - name: token
+          secret:
+            secretName: ca-vault-keys
+            items: [{key: stepca-token, path: stepca-token}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: step-ca
+spec:
+  selector: {app.kubernetes.io/name: step-ca}
+  ports:
+    - {name: https, port: 9000, targetPort: https}
+---
+# step-ca terminates its own TLS, so it is exposed to the tailnet at layer 4: https://step-ca.<tailnet>.ts.net:9000
+apiVersion: v1
+kind: Service
+metadata:
+  name: step-ca-tailnet
+  annotations:
+    tailscale.com/hostname: step-ca
+spec:
+  type: LoadBalancer
+  loadBalancerClass: tailscale
+  selector: {app.kubernetes.io/name: step-ca}
+  ports:
+    - {name: https, port: 9000, targetPort: https}

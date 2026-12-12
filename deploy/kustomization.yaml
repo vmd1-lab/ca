@@ -1,0 +1,15 @@
+# Applied by hand (`kubectl apply -k deploy/`), outside Flux. No key material is in here: ca-vault fills the
+# ca-vault-keys Secret on first boot and the CA keys arrive over its API from `vmd1 ca init`.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: pki
+resources:
+  - namespace.yaml
+  - ca-vault.yaml
+  - step-ca.yaml
+  - ocsp.yaml
+  - networkpolicy.yaml
+images:
+  - name: vmd1-ca
+    newName: registry.kmnet.uk/vmd1-ca
+    newTag: v0.1.0
