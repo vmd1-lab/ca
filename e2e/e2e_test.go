@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vmd1/ca/caclient"
+	"github.com/vmd1-lab/ca/caclient"
 )
 
 var work string

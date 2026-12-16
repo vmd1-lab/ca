@@ -18,7 +18,7 @@ import (
 
 	"golang.org/x/crypto/ocsp"
 
-	"github.com/vmd1/ca/caclient"
+	"github.com/vmd1-lab/ca/caclient"
 )
 
 func issuer(t *testing.T, name string) (*x509.Certificate, crypto.Signer) {

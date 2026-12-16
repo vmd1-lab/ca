@@ -1,4 +1,4 @@
-module github.com/vmd1/ca
+module github.com/vmd1-lab/ca
 
 go 1.26.9
 
