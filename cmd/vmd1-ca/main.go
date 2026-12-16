@@ -19,9 +19,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vmd1/ca/caclient"
-	"github.com/vmd1/ca/internal/ocspd"
-	"github.com/vmd1/ca/internal/vault"
+	"github.com/vmd1-lab/ca/caclient"
+	"github.com/vmd1-lab/ca/internal/ocspd"
+	"github.com/vmd1-lab/ca/internal/vault"
 )
 
 func main() {

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vmd1/ca/caclient"
+	"github.com/vmd1-lab/ca/caclient"
 )
 
 // Tokens authenticate the in-cluster readers; each is mounted only into its own pod.

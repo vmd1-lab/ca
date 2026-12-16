@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/vmd1/ca/caclient"
+	"github.com/vmd1-lab/ca/caclient"
 )
 
 const (
