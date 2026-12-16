@@ -3,7 +3,7 @@
 vmd1's personal certification authority (Vivaan Modi): HTTPS and mTLS certificates, SSH certificates, application and OS
 image signing, and a GPG identity.
 
-- `caclient/`: the commands behind `vmd1 ca`, imported by [vmd1-cli](https://github.com/vmd1/cli).
+- `caclient/`: the commands behind `vmd1 ca`, imported by [vmd1-cli](https://github.com/vmd1-lab/cli).
 - `cmd/vmd1-ca/`: the server binary (`vault`, `fetch`, `ocsp`), with `internal/vault` and `internal/ocspd`.
 - `deploy/`: Kubernetes manifests for the `pki` namespace (ca-vault, step-ca, OCSP).
 - `docs/design.md`: how it works, what protects what, and known limits.
