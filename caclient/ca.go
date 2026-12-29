@@ -1,6 +1,6 @@
 // Package caclient is the client side of the vmd1 personal trust root: the offline ceremonies and the commands behind
 // `vmd1 ca`. It has no dependency on the vmd1 CLI; vmd1-cli maps Commands() onto its own command framework. It shells out
-// to `step`, `ssh-keygen`, `openssl` and `gpg` rather than reimplementing any cryptography; see docs/design.md.
+// to `step`, `ssh-keygen`, `openssl` and `gpg` rather than reimplementing any cryptography; see wiki:docs/design.md.
 package caclient
 
 import (
